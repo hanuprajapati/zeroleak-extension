@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZeroLeak // Local PII & Visual Redaction Guard (ONNX + MediaPipe + OpenCV + OCR)</title>
+  <link rel="stylesheet" href="css/scanner.css" />
+  <!-- 100% Local Bundled WASM Engines (Zero external CDN calls) -->
+  <script src="vendor/ort/ort.min.js"></script>
+  <script src="vendor/opencv/opencv.js" async></script>
+  <script src="vendor/tesseract/tesseract.min.js"></script>
+</head>
+<body class="flex flex-col">
+
+  <!-- TOP ZERO-NETWORK & PRIVACY STATUS HEADER -->
+  <header class="zl-header">
+    <div class="zl-container flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div style="width:36px;height:36px;border-radius:8px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.35);display:flex;align-items:center;justify-content:center;color:#34D399;font-size:18px;">
+          🛡️
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 style="margin:0;font-size:17px;font-weight:700;color:var(--zl-text-primary);">
+              ZeroLeak <span class="font-mono" style="color:var(--zl-accent-text);font-size:13px;font-weight:500;">PII &amp; Visual Guard v2</span>
+            </h1>
+            <span class="zl-badge-offline font-mono">
+              <span class="pulse-dot"></span>
+              100% OFFLINE / LOCAL WASM
+            </span>
+          </div>
+          <div style="font-size:12px;color:var(--zl-text-secondary);">
+            ONNX DistilBERT-NER, Luhn/Verhoeff Checksums, MediaPipe BlazeFace, OpenCV.js &amp; Tesseract OCR
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="font-mono" style="display:flex;align-items:center;gap:8px;background:var(--zl-bg-surface);border:1px solid var(--zl-border);border-radius:8px;padding:6px 12px;font-size:12px;">
+          <span style="color:var(--zl-text-secondary);">Egress Guard:</span>
+          <span id="outbound-bytes-badge" style="color:var(--zl-accent-text);font-weight:600;">0 External Bytes</span>
+          <span style="color:var(--zl-border-strong);">|</span>
+          <span id="raw-leaks-blocked" style="color:var(--zl-amber-text);font-weight:600;">0 PII Masked</span>
+        </div>
+
+        <button type="button" id="btn-preset-support" class="zl-btn">📄 Support Ticket + Screenshot</button>
+        <button type="button" id="btn-preset-kyc" class="zl-btn">🧮 KYC / Checksum Edge Cases</button>
+        <button type="button" id="btn-clear-all" class="zl-btn zl-btn-rose">Clear</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOCAL ENGINE TELEMETRY STRIP -->
+  <div class="zl-engine-strip">
+    <div class="zl-container flex flex-wrap items-center gap-2">
+      <span style="color:#64748B;font-weight:600;">Local ML/CV Engines:</span>
+      <span class="zl-engine-pill"><span id="dot-onnx" class="zl-dot loading"></span> ONNX NER: <strong id="txt-onnx">Initializing...</strong></span>
+      <span class="zl-engine-pill"><span id="dot-mp" class="zl-dot loading"></span> Vision Face: <strong id="txt-mp">Initializing...</strong></span>
+      <span class="zl-engine-pill"><span id="dot-cv" class="zl-dot loading"></span> OpenCV: <strong id="txt-cv">Initializing...</strong></span>
+      <span class="zl-engine-pill"><span id="dot-ocr" class="zl-dot loading"></span> OCR: <strong id="txt-ocr">Initializing...</strong></span>
+    </div>
+  </div>
+
+  <!-- TOAST BANNER -->
+  <div id="toast-container" class="zl-toast-container"></div>
+
+  <!-- MAIN 2-COLUMN WORKSPACE -->
+  <main class="zl-main">
+    <!-- LEFT COLUMN: RAW INPUTS -->
+    <section class="flex flex-col gap-4">
+      <!-- 1. TEXT INPUT & LIVE DETECTOR MAP -->
+      <div class="zl-card">
+        <div class="zl-card-header">
+          <div class="flex items-center gap-2">
+            <span style="width:8px;height:8px;border-radius:9999px;background:#FBBF24;"></span>
+            <h2 style="margin:0;font-size:14px;font-weight:600;color:var(--zl-text-primary);">1. Raw Text / Prompt Input</h2>
+            <span id="text-entity-count" class="font-mono" style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--zl-amber-soft);color:var(--zl-amber-text);border:1px solid var(--zl-amber-border);">0 PII detected</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" id="btn-mode-edit" class="zl-btn zl-btn-emerald">Edit Raw</button>
+            <button type="button" id="btn-mode-annotate" class="zl-btn">Live Detector Map</button>
+          </div>
+        </div>
+
+        <div>
+          <textarea id="raw-text-input" rows="8" class="zl-textarea font-mono" placeholder="Paste customer support logs, KYC forms, stack traces, or prompts containing Credit Cards, Aadhaar numbers, PANs, SSNs, API Keys, Names, or Addresses..."></textarea>
+          <div id="annotated-text-view" class="zl-annotated font-mono hidden"></div>
+        </div>
+
+        <div class="zl-card-footer">
+          <div class="flex flex-wrap items-center gap-3">
+            <span>🟥 Financial/Gov ID (Luhn/Verhoeff)</span>
+            <span>🟪 Secrets/Keys</span>
+            <span>🟦 Local ONNX/Context NER</span>
+          </div>
+          <button type="button" id="btn-open-checksum" class="font-mono" style="background:none;border:none;color:#34D399;text-decoration:underline;cursor:pointer;font-size:11px;">
+            Inspect Luhn &amp; Verhoeff Math
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. VISUAL SCREENSHOT & FACE / QR / OCR REDACTOR -->
+      <div class="zl-card">
+        <div class="zl-card-header">
+          <div class="flex items-center gap-2">
+            <span style="width:8px;height:8px;border-radius:9999px;background:#38BDF8;"></span>
+            <h2 style="margin:0;font-size:14px;font-weight:600;color:var(--zl-text-primary);">2. Screenshot &amp; PDF Visual Redactor (MediaPipe + OpenCV + OCR)</h2>
+            <span id="image-region-count" class="font-mono" style="font-size:11px;padding:2px 8px;border-radius:4px;background:var(--zl-sky-soft);color:var(--zl-sky-text);border:1px solid var(--zl-sky-border);">0 regions</span>
+          </div>
+          <div class="flex items-center gap-1-5">
+            <button type="button" id="btn-gen-sample" class="zl-btn zl-btn-emerald">Generate Sample Screenshot</button>
+            <label class="zl-btn" style="cursor:pointer;">
+              Upload Image
+              <input type="file" id="image-upload-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div class="zl-card-header" style="background:rgba(15,23,42,0.4);">
+          <div class="flex flex-wrap items-center gap-2">
+            <span style="font-size:12px;color:#94A3B8;">Style:</span>
+            <select id="visual-redaction-style" class="zl-select">
+              <option value="pixelate">Pixelated Mosaic Blur</option>
+              <option value="blur">Heavy Gaussian Blur</option>
+              <option value="blackout">Solid Blackout Bar</option>
+            </select>
+            <button type="button" id="btn-rescan-vision" class="zl-btn zl-btn-sky">👁 Re-Scan Faces, QR &amp; OCR</button>
+          </div>
+          <div class="flex items-center gap-1-5">
+            <button type="button" id="btn-hold-compare" class="zl-btn">Show Original</button>
+            <button type="button" id="btn-reset-boxes" class="zl-btn">Reset Boxes</button>
+            <button type="button" id="btn-export-png" class="zl-btn zl-btn-emerald">Export PNG</button>
+          </div>
+        </div>
+
+        <div id="canvas-dropzone" class="canvas-container">
+          <div id="canvas-empty-state" style="text-align:center;max-width:380px;padding:24px 0;">
+            <p style="font-size:14px;font-weight:600;color:var(--zl-text-primary);margin:0 0 6px;">Drop a screenshot, KYC photo, or multi-page PDF</p>
+            <p style="font-size:12px;color:var(--zl-text-secondary);margin:0 0 12px;">Local MediaPipe BlazeFace, OpenCV QR detector &amp; Tesseract OCR auto-detect sensitive regions. Drag on image to draw, or click any box to move/resize corners.</p>
+            <button type="button" id="btn-gen-sample-empty" class="zl-btn zl-btn-emerald">Generate Sample Sensitive Screenshot</button>
+          </div>
+          <div id="canvas-wrapper" class="hidden flex justify-center items-center" style="width:100%;">
+            <canvas id="redaction-canvas"></canvas>
+          </div>
+        </div>
+
+        <div id="visual-regions-bar" class="hidden zl-card-footer">
+          <div class="flex flex-wrap items-center gap-1-5" style="width:100%;">
+            <span style="color:#94A3B8;">Boxes (click to select/resize, × to remove, Del key deletes selected):</span>
+            <div id="region-pills-list" class="flex flex-wrap gap-1-5"></div>
+          </div>
+          <div id="ocr-lines-summary" style="font-size:11px;color:#7DD3FC;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: POLICY, SANITIZED OUTPUT, VAULT, AUDIT & EGRESS -->
+    <section class="flex flex-col gap-4">
+      <!-- 3. POLICY -->
+      <div class="zl-card" style="padding:14px 16px;">
+        <div class="flex flex-wrap items-center justify-between gap-2" style="margin-bottom:10px;">
+          <h2 style="margin:0;font-size:14px;font-weight:600;color:#fff;">3. Redaction Policy &amp; Masking Strategy</h2>
+          <div class="flex items-center gap-2">
+            <label for="masking-mode" style="font-size:12px;color:#94A3B8;">Mask Format:</label>
+            <select id="masking-mode" class="zl-select font-mono" style="color:#6EE7B7;">
+              <option value="token">Typed Tokens ([CREDIT_CARD_1])</option>
+              <option value="partial">Partial Mask (****-****-****-4242)</option>
+              <option value="block">Full Block (████████████)</option>
+            </select>
+          </div>
+        </div>
+        <div id="category-toggles" class="zl-cat-grid"></div>
+      </div>
+
+      <!-- 4. OUTPUT TABS -->
+      <div class="zl-card flex-1">
+        <div class="zl-card-header" style="padding-bottom:0;">
+          <div class="flex flex-wrap items-center gap-1">
+            <button type="button" id="tab-btn-sanitized" class="zl-tab-btn active">Sanitized Output</button>
+            <button type="button" id="tab-btn-vault" class="zl-tab-btn">Token Vault <span id="vault-badge-count" class="font-mono" style="font-size:10px;">0</span></button>
+            <button type="button" id="tab-btn-audit" class="zl-tab-btn">Audit Log <span id="audit-badge-count" class="font-mono" style="font-size:10px;">0</span></button>
+            <button type="button" id="tab-btn-network" class="zl-tab-btn">Egress Test</button>
+          </div>
+          <div class="flex items-center gap-1-5" style="padding-bottom:6px;">
+            <button type="button" id="btn-copy-payload" class="zl-btn">📋 Copy Safe Payload</button>
+            <button type="button" id="btn-export-audit" class="zl-btn">⬇ Audit JSON</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: SANITIZED OUTPUT -->
+        <div id="panel-sanitized" class="flex flex-col gap-4" style="padding:16px;">
+          <div>
+            <div class="flex items-center justify-between" style="margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:600;color:#34D399;">✓ Sanitized Text Ready for LLM / External API</span>
+              <span id="sanitized-char-stats" class="font-mono" style="font-size:11px;color:#94A3B8;">0 chars</span>
+            </div>
+            <pre id="sanitized-text-output" class="zl-pre font-mono" style="color:#D1FAE5;border-color:rgba(16,185,129,0.25);"></pre>
+          </div>
+          <div>
+            <div class="flex items-center justify-between" style="margin-bottom:6px;">
+              <span style="font-size:12px;font-weight:600;color:#CBD5E1;">Outbound Safe JSON Envelope</span>
+              <span class="font-mono" style="font-size:11px;color:#34D399;">Zero Raw PII</span>
+            </div>
+            <pre id="sanitized-json-envelope" class="zl-pre font-mono" style="color:#CBD5E1;max-height:260px;"></pre>
+          </div>
+        </div>
+
+        <!-- TAB 2: REVERSIBLE TOKEN VAULT -->
+        <div id="panel-vault" class="hidden flex flex-col gap-3" style="padding:16px;">
+          <p style="margin:0;font-size:12px;color:#94A3B8;">
+            Local-only Reversible Token Vault. Paste an LLM reply containing <code style="color:#34D399;">[TOKEN]</code> placeholders below to restore real values locally without exposing them to the cloud.
+          </p>
+          <div class="zl-table-wrap" style="max-height:180px;">
+            <table class="zl-table font-mono">
+              <thead>
+                <tr><th>Token</th><th>Entity</th><th>Masked</th><th>SHA-256</th></tr>
+              </thead>
+              <tbody id="vault-table-body"></tbody>
+            </table>
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;color:#94A3B8;margin-bottom:4px;">Simulated / Pasted LLM Response:</label>
+            <textarea id="vault-llm-reply" rows="3" class="zl-textarea font-mono" style="border:1px solid #334155;border-radius:8px;padding:10px;">Hi [NER_PERSON_1], we verified card [CREDIT_CARD_1] and Aadhaar [AADHAAR_1] for [NER_ORG_1]. Confirmation sent to [EMAIL_1].</textarea>
+          </div>
+          <div>
+            <span style="display:block;font-size:12px;color:#34D399;font-weight:600;margin-bottom:4px;">Locally Restored Output:</span>
+            <pre id="vault-restored-output" class="zl-pre font-mono" style="min-height:70px;color:#D1FAE5;border-color:rgba(16,185,129,0.3);"></pre>
+          </div>
+        </div>
+
+        <!-- TAB 3: AUDIT LOG -->
+        <div id="panel-audit" class="hidden flex flex-col gap-3" style="padding:16px;">
+          <div class="flex items-center justify-between">
+            <span style="font-size:12px;color:#94A3B8;">Audit entries store <span class="font-mono" style="color:#34D399;">SHA-256</span> digests only—raw PII is never persisted.</span>
+            <span id="audit-summary-layers" class="font-mono" style="font-size:11px;padding:3px 8px;border-radius:6px;background:#1E293B;">0 Detections</span>
+          </div>
+          <div class="zl-table-wrap">
+            <table class="zl-table font-mono">
+              <thead>
+                <tr><th>Entity</th><th>Engine / Validation</th><th>Location</th><th>Conf.</th><th>SHA-256 Digest</th></tr>
+              </thead>
+              <tbody id="audit-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- TAB 4: EGRESS TEST -->
+        <div id="panel-network" class="hidden flex flex-col gap-3" style="padding:16px;">
+          <div style="background:rgba(15,23,42,0.85);border:1px solid #1E293B;border-radius:8px;padding:14px;">
+            <h3 style="margin:0 0 6px;font-size:14px;color:#fff;">Zero-Trust Egress Gate Simulation</h3>
+            <p style="margin:0 0 12px;font-size:12px;color:#94A3B8;">
+              Verify that 0 bytes of unredacted PII or unblurred facial/OCR pixels leave the browser before sending to <code>https://api.llm-provider.example/v1/chat</code>.
+            </p>
+            <button type="button" id="btn-sim-egress" class="zl-btn zl-btn-emerald">🚀 Simulate Sanitized API Transmission</button>
+          </div>
+          <div id="simulation-console" class="zl-pre font-mono" style="min-height:200px;color:#CBD5E1;">// Local Egress Interceptor ready. No external network requests have been made.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CHECKSUM INSPECTOR MODAL -->
+  <div id="checksum-modal" class="zl-modal-backdrop hidden">
+    <div class="zl-modal">
+      <div class="flex items-center justify-between" style="border-bottom:1px solid #1E293B;padding-bottom:10px;margin-bottom:12px;">
+        <div class="flex items-center gap-2">
+          <span class="font-mono" style="padding:2px 8px;border-radius:4px;background:rgba(16,185,129,0.12);color:#34D399;border:1px solid rgba(16,185,129,0.3);font-size:11px;">MATH ENGINE</span>
+          <h3 style="margin:0;font-size:15px;color:#fff;">Luhn &amp; Verhoeff Checksum Verification Sandbox</h3>
+        </div>
+        <button type="button" id="btn-close-checksum" class="zl-btn">✕</button>
+      </div>
+      <p style="font-size:12px;color:#94A3B8;margin:0 0 14px;">
+        ZeroLeak validates mathematical check digits locally before classifying numbers as Credit Cards (Luhn Mod-10) or Indian Aadhaar numbers (Verhoeff Dihedral Group D₅).
+      </p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+        <div style="background:#0B0F19;border:1px solid #1E293B;border-radius:8px;padding:12px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Test Luhn Mod-10 (Credit Card)</label>
+          <input id="test-luhn-input" type="text" value="4532 0151 1283 0366" class="zl-input font-mono" style="width:100%;margin-bottom:8px;" />
+          <div id="test-luhn-result" class="font-mono" style="font-size:12px;"></div>
+        </div>
+        <div style="background:#0B0F19;border:1px solid #1E293B;border-radius:8px;padding:12px;">
+          <label style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Test Verhoeff D₅ (12-Digit Aadhaar)</label>
+          <input id="test-verhoeff-input" type="text" value="9999 4105 7056" class="zl-input font-mono" style="width:100%;margin-bottom:8px;" />
+          <div id="test-verhoeff-result" class="font-mono" style="font-size:12px;"></div>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button type="button" id="btn-close-checksum-2" class="zl-btn">Close Inspector</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/pii-engine.js"></script>
+  <script src="js/onnx-ner.js"></script>
+  <script src="js/vision-engine.js"></script>
+  <script src="js/scanner-app.js"></script>
+</body>
+</html>

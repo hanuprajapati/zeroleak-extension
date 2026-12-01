@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZeroLeak // Extension Dashboard</title>
+  <link rel="stylesheet" href="css/scanner.css" />
+</head>
+<body class="zl-popup-body">
+  <!-- Header -->
+  <header class="flex items-center justify-between gap-2" style="margin-bottom:0.75rem;">
+    <div class="flex items-center gap-2" style="min-width:0;">
+      <span aria-hidden="true" style="font-size:17px;">🛡️</span>
+      <div style="min-width:0;">
+        <strong style="color:var(--zl-text-primary);font-size:14px;display:block;line-height:1.2;">ZeroLeak Guard</strong>
+        <div id="active-domain" class="font-mono" style="font-size:11px;color:var(--zl-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Detecting site...</div>
+      </div>
+    </div>
+    <span class="zl-badge-offline font-mono"><span class="pulse-dot"></span>MV3 LOCAL</span>
+  </header>
+
+  <!-- Site Toggle & Total Counter -->
+  <section class="popup-card" aria-label="Site Guard Controls">
+    <div class="flex items-center justify-between gap-2" style="margin-bottom:0.65rem;">
+      <label for="toggle-site-enabled" class="flex items-center gap-2" style="font-size:12px;font-weight:600;cursor:pointer;color:var(--zl-text-primary);">
+        <input type="checkbox" id="toggle-site-enabled" checked style="accent-color:var(--zl-accent);" />
+        <span>Enable Guard on Current Site</span>
+      </label>
+      <span id="site-status-pill" class="font-mono" style="font-size:11px;font-weight:700;color:var(--zl-accent-text);">ACTIVE</span>
+    </div>
+
+    <div class="flex flex-wrap gap-2">
+      <div class="stat-pill">
+        <div style="font-size:10px;color:var(--zl-text-secondary);text-transform:uppercase;letter-spacing:0.04em;">Total PII Blocked</div>
+        <div id="total-blocked-count" class="font-mono" style="font-size:18px;font-weight:700;color:var(--zl-accent-text);">0</div>
+      </div>
+      <div class="stat-pill">
+        <label for="select-redaction-style" style="display:block;font-size:10px;color:var(--zl-text-secondary);text-transform:uppercase;letter-spacing:0.04em;">Image Redaction</label>
+        <select id="select-redaction-style" class="zl-select" style="width:100%;margin-top:4px;">
+          <option value="pixelate">Pixelate</option>
+          <option value="blur">Blur</option>
+          <option value="blackout">Blackout</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:0.55rem;">
+      <div class="flex items-center justify-between" style="font-size:10px;color:var(--zl-text-secondary);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:4px;">
+        <label for="select-site-profile">Site Security Profile</label>
+        <span id="detected-profile-badge" class="font-mono" style="color:var(--zl-sky-text);font-weight:600;">AUTO</span>
+      </div>
+      <select id="select-site-profile" class="zl-select" style="width:100%;">
+        <option value="AUTO">Auto-Detect (Recommended)</option>
+        <option value="AI_CHAT">AI Chat (Strict + Smart Code/Env)</option>
+        <option value="BANKING_GOVT">Banking / Govt (Trusted IDs)</option>
+        <option value="SOCIAL_PUBLIC">Social Media (Privacy Guard)</option>
+        <option value="STANDARD">Standard Guard</option>
+      </select>
+    </div>
+
+    <div style="margin-top:0.65rem;padding:0.55rem 0.65rem;border-radius:8px;background:var(--zl-bg-canvas);border:1px solid var(--zl-border);">
+      <div class="flex items-center justify-between" style="font-size:11px;margin-bottom:5px;">
+        <span style="color:var(--zl-text-secondary);font-weight:600;">Live Leak Risk Meter</span>
+        <span id="popup-risk-label" class="font-mono" style="font-weight:700;color:var(--zl-accent-text);">0/100 SAFE</span>
+      </div>
+      <div style="height:6px;width:100%;background:var(--zl-bg-elevated);border-radius:999px;overflow:hidden;">
+        <div id="popup-risk-bar" style="height:100%;width:0%;background:var(--zl-accent-hover);transition:width 0.2s ease,background-color 0.2s ease;"></div>
+      </div>
+    </div>
+
+    <label for="toggle-auto-image" class="flex items-center justify-between gap-2" style="font-size:11px;color:var(--zl-text-body);margin-top:0.65rem;cursor:pointer;">
+      <span>Auto-redact image &amp; CSV/JSON uploads</span>
+      <input type="checkbox" id="toggle-auto-image" style="accent-color:var(--zl-accent);" />
+    </label>
+    <p style="font-size:10.5px;color:var(--zl-sky-text);margin:6px 0 0;line-height:1.4;">
+      Photos, PDFs &amp; Data Files: Upload, drop, or Ctrl+V paste for local Face/OCR/Address/Org + CSV/JSON/.env sanitization.
+    </p>
+  </section>
+
+  <!-- Quick Local Prompt Tester -->
+  <section class="popup-card" aria-label="Quick Local Sandbox">
+    <div class="flex items-center justify-between" style="margin-bottom:6px;">
+      <label for="popup-quick-input" style="font-size:12px;font-weight:600;color:var(--zl-text-primary);">Quick Local Sandbox</label>
+      <span id="popup-quick-count" class="font-mono" style="font-size:11px;color:var(--zl-text-secondary);">0 PII</span>
+    </div>
+    <textarea id="popup-quick-input" rows="2" class="zl-textarea font-mono" placeholder="Paste snippet to test Luhn/Verhoeff/API Keys/NER..."></textarea>
+    <div class="flex flex-wrap gap-2" style="margin-top:8px;">
+      <button type="button" id="btn-quick-mask" class="zl-btn zl-btn-emerald flex-1">Mask &amp; Copy</button>
+      <button type="button" id="btn-open-workbench" class="zl-btn zl-btn-sky flex-1">Visual &amp; PDF Scanner ↗</button>
+    </div>
+  </section>
+
+  <!-- Custom Watchlist / Feed Data -->
+  <section class="popup-card" aria-label="Custom Watchlist">
+    <div class="flex items-center justify-between" style="margin-bottom:6px;">
+      <label for="popup-watchlist-input" style="font-size:12px;font-weight:600;color:var(--zl-text-primary);">Custom Watchlist (Feed Data)</label>
+      <span id="watchlist-count" class="font-mono" style="font-size:11px;color:var(--zl-sky-text);">0 terms</span>
+    </div>
+    <textarea id="popup-watchlist-input" rows="2" class="zl-textarea font-mono" placeholder="Add custom names, project codenames, IDs (comma or newline separated)..."></textarea>
+    <div class="flex items-center justify-between gap-2" style="margin-top:6px;">
+      <span style="font-size:10px;color:var(--zl-text-secondary);">Applies live to text, CSV/JSON &amp; photo OCR</span>
+      <button type="button" id="btn-save-watchlist" class="zl-btn zl-btn-emerald" style="padding:4px 10px;font-size:11px;">Save Watchlist</button>
+    </div>
+  </section>
+
+  <!-- Live SHA-256 Audit Log -->
+  <section class="popup-card" style="margin-bottom:0;" aria-label="Live SHA-256 Audit Log">
+    <div class="flex items-center justify-between" style="margin-bottom:8px;">
+      <span style="font-size:12px;font-weight:600;color:var(--zl-text-primary);">Live SHA-256 Audit Log</span>
+      <button type="button" id="btn-clear-log" class="zl-btn zl-btn-rose" style="padding:3px 8px;font-size:11px;">Clear Log</button>
+    </div>
+    <div class="audit-scroll">
+      <table class="zl-table font-mono">
+        <thead>
+          <tr>
+            <th>Entity</th>
+            <th>Domain</th>
+            <th>SHA-256</th>
+          </tr>
+        </thead>
+        <tbody id="popup-audit-body">
+          <tr>
+            <td colspan="3" style="padding:18px;text-align:center;color:var(--zl-text-muted);">No PII redactions logged yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="scanner-core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
